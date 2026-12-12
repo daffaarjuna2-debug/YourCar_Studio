@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YOURCAR STUDIO — AR Car Paint Customizer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body data-status='{{ status | tojson }}'>
+  <div class="studio-shell">
+    <!-- ==================== LEFT: STUDIO PREVIEW (70%) ==================== -->
+    <main class="studio-stage">
+      <header class="stage-header">
+        <div class="brand">
+          <span class="brand-strong">YOURCAR</span>
+          <span class="brand-light">STUDIO</span>
+        </div>
+
+        <div class="source-controls">
+          <div class="segmented-pill" role="tablist" aria-label="Input Source">
+            <button
+              id="btnModeVideo"
+              class="seg-btn {% if status.source_mode == 'video' %}active{% endif %}"
+              type="button"
+            >
+              Photo / Video
+            </button>
+            <button
+              id="btnModeWebcam"
+              class="seg-btn {% if status.source_mode == 'webcam' %}active{% endif %}"
+              type="button"
+            >
+              <span class="live-dot" id="liveDot"></span>
+              Live Webcam
+            </button>
+          </div>
+
+          <label class="upload-chip" id="uploadChip" title="Upload a high-res car photo or video">
+            <input type="file" id="mediaFileInput" accept="video/*,image/*" hidden />
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+            <span id="uploadLabel">Upload Media</span>
+          </label>
+        </div>
+
+        <div class="header-spacer"></div>
+      </header>
+
+      <section class="viewport-wrap">
+        <div class="frame-shell" id="frameShell">
+          <img id="videoStream" src="{{ url_for('video_feed') }}" alt="AR Car Paint Preview" draggable="false" />
+
+          <!-- Subtle capture flash overlay -->
+          <div class="capture-flash" id="captureFlash"></div>
+
+          <!-- Draggable Before / After Split Line -->
+          <div class="split-overlay" id="splitOverlay">
+            <div class="split-divider" id="splitDivider">
+              <span class="split-tag split-tag-left">Original</span>
+              <span class="split-tag split-tag-right">Custom</span>
+              <div class="split-handle" id="splitHandle" title="Drag to compare Original vs Custom"></div>
+            </div>
+          </div>
+
+          <!-- Active pick-paint cursor banner -->
+          <div class="pick-banner" id="pickBanner">
+            Click directly on the car body to lock original paint color
+          </div>
+        </div>
+      </section>
+
+      <footer class="stage-footer">
+        <div class="inspector-bar">
+          <button id="btnInspector" class="inspector-btn" type="button">
+            Inspector
+          </button>
+
+          <div class="inspector-tools" id="inspectorTools">
+            <span class="mono-stat" id="fpsStat">-- FPS</span>
+            <span class="stat-sep"></span>
+            <button id="btnPickBody" class="mini-tool-btn" type="button" title="Click car body to lock base paint">
+              Lock Body Color
+            </button>
+            <button id="btnResetBody" class="mini-tool-btn" type="button" title="Return to automatic base color">
+              Auto
+            </button>
+          </div>
+        </div>
+
+        <div class="footer-right">
+          <button
+            id="btnPlayPause"
+            class="playback-btn"
+            type="button"
+            title="Freeze or resume video (Spacebar)"
+          >
+            <svg id="iconPause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+            <svg id="iconPlay" class="hidden" width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+            <span id="playPauseLabel">Pause</span>
+          </button>
+
+          <div class="active-file-meta" id="activeFileMeta">
+            {% if status.video_name %}{{ status.video_name }}{% endif %}
+          </div>
+        </div>
+      </footer>
+    </main>
+
+    <!-- ==================== RIGHT: CONFIGURATOR PANEL (30%) ==================== -->
+    <aside class="config-panel">
+      <div class="panel-header">
+        <button id="btnCapture" class="capture-btn" type="button" title="Save image with Studio Spec Card">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          <span>Capture</span>
+        </button>
+      </div>
+
+      <div class="panel-body">
+        <!-- SECTION 1: PAINT SELECTION -->
+        <section class="panel-section">
+          <h2 class="section-title">PAINT SELECTION</h2>
+
+          <div class="tab-pill" role="tablist">
+            <button id="tabCatalog" class="tab-btn active" type="button">Catalog</button>
+            <button id="tabCustom" class="tab-btn" type="button">Custom</button>
+          </div>
+
+          <!-- Catalog View: 8 Swatches + Compact Color Wheel & HEX -->
+          <div id="catalogView">
+            <div class="swatch-grid" id="swatchGrid">
+              {% for name, hex_code in presets.items() %}
+              <button
+                type="button"
+                class="swatch-item {% if status.hex_color.upper() == hex_code.upper() %}selected{% endif %}"
+                data-hex="{{ hex_code }}"
+                data-name="{{ name }}"
+              >
+                <span class="swatch-ring">
+                  <span class="swatch-dot"></span>
+                </span>
+                <span class="swatch-name">{{ name }}</span>
+              </button>
+              {% endfor %}
+            </div>
+
+            <div class="compact-custom-row">
+              <div class="wheel-wrap wheel-compact">
+                <canvas id="compactWheel" width="128" height="128" aria-label="Color Wheel"></canvas>
+                <span class="wheel-cursor" id="compactCursor"></span>
+              </div>
+              <div class="hex-field-wrap">
+                <label class="hex-label" for="hexInput">HEX</label>
+                <input
+                  id="hexInput"
+                  class="hex-input"
+                  type="text"
+                  maxlength="7"
+                  value="{{ status.hex_color }}"
+                  spellcheck="false"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom View: Full Precision Color Wheel + Shade Slider + HEX -->
+          <div id="customView" class="hidden">
+            <div class="large-wheel-box">
+              <div class="wheel-wrap wheel-large">
+                <canvas id="largeWheel" width="320" height="320" aria-label="Precision Color Wheel"></canvas>
+                <span class="wheel-cursor" id="largeCursor"></span>
+              </div>
+            </div>
+
+            <div class="slider-group custom-shade-group">
+              <div class="slider-row">
+                <span class="slider-label">Color Shade</span>
+                <span class="slider-value" id="shadeValue">100%</span>
+              </div>
+              <input id="shadeSlider" class="studio-slider" type="range" min="15" max="100" value="100" />
+            </div>
+
+            <div class="hex-field-wrap hex-full">
+              <label class="hex-label" for="hexInputCustom">HEX</label>
+              <span class="hex-preview-chip" id="hexPreviewChip"></span>
+              <input
+                id="hexInputCustom"
+                class="hex-input"
+                type="text"
+                maxlength="7"
+                value="{{ status.hex_color }}"
+                spellcheck="false"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 2: SURFACE FINISH -->
+        <section class="panel-section">
+          <h2 class="section-title">SURFACE FINISH</h2>
+          <div class="finish-grid">
+            <button
+              id="btnGlossy"
+              type="button"
+              class="finish-pill {% if status.finish == 'glossy' %}active{% endif %}"
+            >
+              Glossy
+            </button>
+            <button
+              id="btnMatte"
+              type="button"
+              class="finish-pill {% if status.finish == 'matte' %}active{% endif %}"
+            >
+              Matte
+            </button>
+          </div>
+        </section>
+
+        <!-- SECTION 3: FINE TUNING -->
+        <section class="panel-section section-last">
+          <h2 class="section-title">FINE TUNING</h2>
+
+          <div class="slider-group">
+            <div class="slider-row">
+              <span class="slider-label">Paint Intensity</span>
+              <span class="slider-value" id="intensityValue">{{ (status.intensity * 100) | int }}%</span>
+            </div>
+            <input
+              id="intensitySlider"
+              class="studio-slider"
+              type="range"
+              min="0"
+              max="100"
+              value="{{ (status.intensity * 100) | int }}"
+            />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-row">
+              <span class="slider-label">Before / After Split</span>
+              <span class="slider-value" id="splitValue">{{ (status.split_ratio * 100) | int }}%</span>
+            </div>
+            <input
+              id="splitSlider"
+              class="studio-slider"
+              type="range"
+              min="0"
+              max="100"
+              value="{{ (status.split_ratio * 100) | int }}"
+            />
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Minimalist Toast Notification -->
+  <div class="studio-toast" id="studioToast"></div>
+
+  <script>
+    try {
+      window.INITIAL_STATUS = JSON.parse(document.body.dataset.status || "{}");
+    } catch (_) {
+      window.INITIAL_STATUS = {};
+    }
+    document.querySelectorAll(".swatch-item").forEach((btn) => {
+      const dot = btn.querySelector(".swatch-dot");
+      if (dot && btn.dataset.hex) {
+        dot.style.setProperty("--swatch", btn.dataset.hex);
+      }
+    });
+  </script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
